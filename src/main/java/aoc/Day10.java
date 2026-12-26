@@ -9,9 +9,17 @@ record RobotCoordinate(int x, int y){}
 
 class RobotNode {
     List<RobotCoordinate> robotPositions;
+    long cost = 0;
 
-    public RobotNode(List<RobotCoordinate> robotPositions) {
+    public RobotNode(List<RobotCoordinate> robotPositions){
         this.robotPositions = robotPositions;
+        this.cost = 0;
+    }
+
+    public RobotNode(List<RobotCoordinate> robotPositions, long[] dists, int width) {
+        this.robotPositions = robotPositions;
+
+        for(var r : robotPositions) cost = Math.max(cost, dists[r.y()*width + r.x()]);
     }
 
     @Override
@@ -38,11 +46,11 @@ class RobotNode {
     @Override
     public int hashCode() {
         var code = 0;
-        for (var c : robotPositions) code += Objects.hashCode(c);
+        for (var c : robotPositions) code = 961 * code + c.hashCode();
         return code;
     }
 
-    public Set<RobotNode> getNeighbors(List<String> input){
+    public Set<RobotNode> getNeighbors(List<String> input, long[] dists){
         var result = new HashSet<RobotNode>();
         var l = new ArrayList<RobotCoordinate>();
         var r = new ArrayList<RobotCoordinate>();
@@ -54,10 +62,10 @@ class RobotNode {
             l.add(new RobotCoordinate(input.get(p.y()).charAt(p.x()-1) != '#' ? p.x()-1 : p.x(), p.y()));
             t.add(new RobotCoordinate(p.x(), input.get(p.y()-1).charAt(p.x()) != '#' ? p.y()-1 : p.y()));
         }
-        result.add(new RobotNode(b));
-        result.add(new RobotNode(r));
-        result.add(new RobotNode(l));
-        result.add(new RobotNode(t));
+        result.add(new RobotNode(b, dists, input.getFirst().length()));
+        result.add(new RobotNode(r, dists, input.getFirst().length()));
+        result.add(new RobotNode(l, dists, input.getFirst().length()));
+        result.add(new RobotNode(t, dists, input.getFirst().length()));
 
         return result;
     }
@@ -96,50 +104,67 @@ public class Day10 {
         for (int i = 0; i < input.get(input.size()-2).length(); i++) if (input.get(input.size()-2).charAt(i) == 'S') end.add(new RobotCoordinate(i, input.size()-2));
 
 
-        var startNode = new RobotNode(start);
+
+        var adj = generateAdjList(input);
+        var dists = new long[input.size()*input.getFirst().length()];
         var endNode = new RobotNode(end);
+        Arrays.fill(dists, -1);
 
-        IO.println(endNode);
+        for (int i = 0; i < endNode.robotPositions.size(); i++) {
+            var n = endNode.robotPositions.get(i);
+            var d = shortestPath(adj, n.y()*input.getFirst().length()+n.x(), dists.length);
+            for (int j = 0; j < d.length; j++) {
+                if(d[j]>=0) dists[j]=d[j];
+            }
+        }
 
-        var queue = new LinkedHashSet<RobotNode>();
+        var startNode = new RobotNode(start, dists, input.getFirst().length());
+
+        var queue = new PriorityQueue<RobotNode>(Comparator.comparingLong(a -> a.cost));
         var dist = new HashMap<RobotNode, Integer>();
 
         queue.add(startNode);
         dist.put(startNode, 0);
 
         while (!queue.isEmpty()){
-            var current = queue.getFirst();
-            var nextNodes = current.getNeighbors(input);
-            queue.remove(current);
+            var current = queue.poll();
+            if (current.equals(endNode)) break;
+            var nextNodes = current.getNeighbors(input, dists);
 
             for (var n : nextNodes) {
                 if(n.equals(current)) continue;
                 if (!dist.containsKey(n) || dist.get(n) > dist.get(current)+1) {
                     dist.put(n, dist.get(current)+1);
+                    n.cost += dist.get(n);
                     queue.add(n);
-                    if(n.equals(endNode)) IO.println("New Distance: " + dist.get(endNode));
                 }
             }
-
-            if (dist.size() % 10000 == 0) IO.println(dist.size());
         }
+
         IO.println(dist.getOrDefault(endNode, -1));
         return dist.getOrDefault(endNode, -1);
     }
 
-    static int solveGrid(List<String> input){
-        // create graph and store starting and finishing positions
+    static ArrayList<ArrayList<Integer>> generateAdjList(List<String> input) {
         var adj = new ArrayList<ArrayList<Integer>>();
-        var starts = new ArrayList<Integer>();
-        var ends = new ArrayList<Integer>();
-
         for (int i = 0; i < input.size(); i++) {
             var line = input.get(i);
             for (int j = 0; j < line.length(); j++) {
                 adj.add(getConnections(input, i, j));
-                if (line.charAt(j) == '@') starts.add(i*line.length()+j);
-                if (line.charAt(j) == 'S') ends.add(i*line.length()+j);
             }
+        }
+        return adj;
+    }
+
+    static int solveGrid(List<String> input){
+        // create graph and store starting and finishing positions
+        var adj = generateAdjList(input);
+        var starts = new ArrayList<Integer>();
+        var ends = new ArrayList<Integer>();
+
+        for (int j = 0; j < input.getFirst().length(); j++) {
+            if (input.get(1).charAt(j) == '@') starts.add(input.getFirst().length()+j);
+            if (input.get(input.size()-2).charAt(j) == 'S') ends.add((input.size()-2)*input.getFirst().length()+j);
         }
 
         int result = 0;
